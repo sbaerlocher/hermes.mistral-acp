@@ -1,8 +1,11 @@
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, Mock
 
-from vibe_session_model import child_env, session_model_setter
+from vibe_session_model import child_env, configured_models, session_model_setter
 
 
 class SessionModelTest(unittest.IsolatedAsyncioTestCase):
@@ -49,7 +52,7 @@ class SessionModelTest(unittest.IsolatedAsyncioTestCase):
 class ChildEnvTest(unittest.TestCase):
     def test_child_env_disables_skills_tools_and_metered_key(self):
         env = {"MISTRAL_API_KEY": "metered", "DEBUG_MODE": "1", "KEEP": "yes"}
-        child_env(env)
+        child_env(env, Path("/nonexistent/models.json"))
         self.assertNotIn("MISTRAL_API_KEY", env)
         self.assertNotIn("DEBUG_MODE", env)
         self.assertEqual(env["VIBE_DISABLED_SKILLS"], '["*"]')
@@ -58,3 +61,38 @@ class ChildEnvTest(unittest.TestCase):
         self.assertEqual(env["VIBE_ENABLE_CONNECTORS"], "false")
         self.assertEqual(env["VIBE_DEFAULT_AGENT"], "ask")
         self.assertEqual(env["KEEP"], "yes")
+        self.assertNotIn("VIBE_MODELS", env)
+
+    def test_child_env_exports_configured_models(self):
+        models = [{"alias": "b"}, {"alias": "a", "name": "a-full"}]
+        with TemporaryDirectory() as root:
+            path = Path(root, "models.json")
+            path.write_text(json.dumps(models))
+            env = {}
+            child_env(env, path)
+            self.assertEqual(json.loads(env["VIBE_MODELS"]), models)
+            explicit = {"VIBE_MODELS": "[]"}
+            child_env(explicit, path)
+            self.assertEqual(explicit["VIBE_MODELS"], "[]")
+
+
+class ConfiguredModelsTest(unittest.TestCase):
+    def test_missing_file_means_no_override(self):
+        with TemporaryDirectory() as root:
+            self.assertIsNone(configured_models(Path(root, "models.json")))
+
+    def test_keeps_file_order(self):
+        models = [{"alias": "z"}, {"alias": "a"}, {"alias": "m"}]
+        with TemporaryDirectory() as root:
+            path = Path(root, "models.json")
+            path.write_text(json.dumps(models))
+            self.assertEqual([m["alias"] for m in configured_models(path)], ["z", "a", "m"])
+
+    def test_invalid_content_is_rejected_with_path(self):
+        for text in ("[]", "{}", "not json", '[{"name": "x"}]', '[{"alias": ""}]',
+                     '[{"alias": 3}]', '["x"]'):
+            with self.subTest(text=text), TemporaryDirectory() as root:
+                path = Path(root, "models.json")
+                path.write_text(text)
+                with self.assertRaisesRegex(ValueError, "models.json"):
+                    configured_models(path)

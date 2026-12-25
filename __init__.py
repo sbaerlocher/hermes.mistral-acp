@@ -58,6 +58,9 @@ class VibeTransport(ACPClient):
 _STREAM = ContextVar('mistral_acp_stream', default=None)
 _native = _load_sibling('native_provider')
 _client = _native.client_class(VibeTransport, _STREAM, _load_sibling('live_stream'), _load_sibling('warm_session'))
+# Same folder the launcher runs from: default_command resolves links too.
+_models = _load_sibling('vibe_session_model').configured_models(Path(__file__).resolve().with_name('models.json'))
+UPSTREAM_MODELS = ('mistral-large-4', 'zai-glm-5-3', 'zai-glm-5-3-flash', 'deepseek-v4-1-flash-1017')
 
 
 class MistralACPProfile(ProviderProfile):
@@ -85,7 +88,7 @@ register_provider(MistralACPProfile(
     supports_health_check=False,
     supports_vision=False,
     supports_streaming=True,
-    fallback_models=('mistral-large-4', 'zai-glm-5-3', 'zai-glm-5-3-flash', 'deepseek-v4-1-flash-1017'),
+    fallback_models=tuple(m['alias'] for m in _models) if _models else UPSTREAM_MODELS,
     model_aliases={'large': 'mistral-large-4', 'glm': 'zai-glm-5-3',
                    'glm-flash': 'zai-glm-5-3-flash', 'deepseek': 'deepseek-v4-1-flash-1017',
                    'ds': 'deepseek-v4-1-flash-1017'},

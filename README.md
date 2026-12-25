@@ -31,6 +31,10 @@ If Mistral's classifier requires the Vibe agent loop to have run, that bypass is
 
 Verify empirically after a billing-period reset: note the Vibe Code budget percentage and the API usage figure, run several turns, and re-check. If Vibe moved and API did not, the carve-out applies.
 
+## Packaged installs
+
+Packagers can ship a `models.json` next to `plugin.yaml` to replace the model list. It uses the format of Vibe's `VIBE_MODELS` setting: a non-empty JSON list of model objects, each with a non-empty string `alias`. The aliases become the models offered in `/model`, in file order, and the first one is the default; the launcher also passes the list to Vibe as `VIBE_MODELS` unless that is already set. Without the file the plugin offers the models listed above. A file that is not valid JSON or has no usable models stops the plugin from loading rather than falling back silently.
+
 ## Development
 
 This provider builds on Hermes's shared `ACPClient`. Run `PYTHONPATH=/path/to/hermes-agent python3 -m unittest discover -p 'test_*.py'` and `hermes plugins validate "$PWD" --install-deps`. Compatibility with Vibe is pinned because the subprocess shim uses its Python runtime internals.
