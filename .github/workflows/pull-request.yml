@@ -58,8 +58,8 @@ jobs:
       concurrency-suffix: vibe
 
   # Single required check: runs the secret scan itself and fails when a job in
-  # `needs` failed or was cancelled. Every job except the Claude review belongs
-  # in `needs`. `always()` on the steps too, or a cancelled run reports green.
+  # `needs` failed or was cancelled. Every job belongs in `needs`. `always()`
+  # on the steps too, or a cancelled run reports green.
   all-checks:
     name: All Checks Passed
     if: always()
