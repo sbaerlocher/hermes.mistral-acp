@@ -33,4 +33,12 @@ Verify empirically after a billing-period reset: note the Vibe Code budget perce
 
 ## Development
 
-This provider builds on Hermes's shared `ACPClient`. Run `PYTHONPATH=/path/to/hermes-agent python3 -m unittest discover -p 'test_*.py'` and `hermes plugins validate "$PWD" --install-deps`. Compatibility with Vibe is pinned because the subprocess shim uses its Python runtime internals.
+This provider builds on Hermes's shared `ACPClient`. Run `PYTHONPATH=/path/to/hermes-agent python3 -m unittest discover -p 'test_*.py'` and `hermes plugins validate "$PWD" --install-deps`. Compatibility with Vibe is pinned because the subprocess shim uses its Python runtime internals. With the Python of the pinned Vibe release, `python -m unittest -v test_vibe_contract` checks those internals; without Vibe the contract tests are skipped.
+
+## Fork and upstream sync
+
+This fork tracks [`Thorballer/hermes-mistral-acp`](https://github.com/Thorballer/hermes-mistral-acp) as its upstream. Pull requests run the unit tests against a pinned Hermes Agent release and the contract tests against the Vibe release in `SUPPORTED_VERSION`.
+
+When upstream publishes a new tag, rebase the fork's own commits onto it by hand and open a pull request so CI checks the result. Fixes that are not specific to this fork go back to upstream as a pull request. There is no automated sync.
+
+A release is a `v*` tag that matches `version` in `plugin.yaml`; the release workflow refuses any other tag.
