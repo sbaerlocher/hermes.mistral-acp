@@ -30,6 +30,7 @@ class PoolScopeTest(unittest.TestCase):
         self.hosted = Scope('test-tenant', self.launch, LOCAL_OWNER, owner=LOCAL_OWNER, can_administer=True)
         self.secrets = BoundSecrets({}, None)
         self.foreign_secrets = BoundSecrets({}, self.foreign)
+        self.foreign_local = Scope(LOCAL_TENANT, self.foreign, LOCAL_OWNER)
         self.push_state = push_state
 
     def test_explicit_unstamped_launch_scope_can_reuse_workers(self):
@@ -37,6 +38,12 @@ class PoolScopeTest(unittest.TestCase):
         from native_provider import _pool_home
         with self.push_state(scope=self.local, home=self.launch, secrets=self.secrets):
             self.assertEqual(_pool_home(), hermes_home_key(self.launch))
+
+    def test_other_local_profile_reuses_its_own_workers(self):
+        from hermes_constants import hermes_home_key
+        from native_provider import _pool_home
+        with self.push_state(scope=self.foreign_local, home=self.foreign, secrets=self.foreign_secrets):
+            self.assertEqual(_pool_home(), hermes_home_key(self.foreign))
 
     def test_absent_foreign_conflicting_and_hosted_scopes_cannot_reuse(self):
         from native_provider import _pool_home
@@ -47,6 +54,8 @@ class PoolScopeTest(unittest.TestCase):
             (self.local, self.foreign, self.secrets),
             (self.local, self.launch, self.foreign_secrets),
             (self.hosted, self.launch, self.secrets),
+            (self.foreign_local, self.foreign, self.secrets),
+            (self.foreign_local, self.foreign, None),
         ):
             with self.subTest(scope=scope, home=home, secrets=secrets):
                 with self.push_state(scope=scope, home=home, secrets=secrets):

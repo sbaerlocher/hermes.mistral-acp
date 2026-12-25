@@ -17,8 +17,8 @@ Select **Mistral Vibe (ACP)** in `/model`, or use `hermes -z 'Reply with OK.' --
 ## Security, privacy and compatibility
 
 - Each request is sent over stdio to an installed Vibe subprocess. Vibe itself reads its own configuration and sign-in, and its backend makes the inference calls to Mistral. This plugin does not open Vibe's credential files or the system keychain directly; nothing is copied into Hermes's credential pool. The process does not inherit a Hermes `MISTRAL_API_KEY`. A separately configured Vibe account or API key is controlled by Vibe.
-- A version-checked Python shim changes behavior only inside the launched Vibe process. It uses Vibe's session override layer for model selection, disables Vibe prompt execution on this transport, and disables Vibe tools, connectors and optional telemetry in the child. Neither installed Vibe code nor its saved config is edited. If the required version is missing, the plugin fails closed.
-- Warm workers are reused only in the local launch profile and separated by model and workspace. Hosted, foreign-profile, and unbound multiplex requests fail closed rather than using the launch user's account. The pool is bounded; idle workers expire after one hour. Each turn gets a fresh ACP session on a warm process, so no conversation state carries between turns and the prompt prefix stays byte-identical for server-side caching. No silent fallback to HTTP or the stock Vibe coding loop. Text and function calls are supported; image inputs are not.
+- A version-checked Python shim changes behavior only inside the launched Vibe process. It uses Vibe's session override layer for model selection, disables Vibe prompt execution on this transport, and disables Vibe tools, skills, connectors and optional telemetry in the child. Neither installed Vibe code nor its saved config is edited. If the required version is missing, the plugin fails closed.
+- Warm workers are reused only within the same local profile and separated by profile, model and workspace. Every local profile runs Vibe as the same OS user, so it uses that user's Vibe sign-in. Hosted, mismatched-profile, and unbound multiplex requests fail closed. The pool is bounded; idle workers expire after one hour. Each turn gets a fresh ACP session on a warm process, so no conversation state carries between turns and the prompt prefix stays byte-identical for server-side caching. No silent fallback to HTTP or the stock Vibe coding loop. Text and function calls are supported; image inputs are not.
 - **Billing is not guaranteed.** Vibe handles authentication and inference. Hermes token counts do not establish the credit bucket charged; confirm usage with Mistral before relying on a subscription allowance.
 
 ## Billing and the `--hermes-native` fallback
@@ -30,6 +30,12 @@ The one place this plugin is **not** stock Vibe is `--hermes-native`, which bypa
 If Mistral's classifier requires the Vibe agent loop to have run, that bypass is what would move usage to the API allowance. To fall back to unambiguously stock Vibe, remove `--hermes-native` from the launcher arguments in `__init__.py`. You lose structured tool calls and pay the harness's prompt overhead, but the session is then stock Vibe end to end.
 
 Verify empirically after a billing-period reset: note the Vibe Code budget percentage and the API usage figure, run several turns, and re-check. If Vibe moved and API did not, the carve-out applies.
+
+## Packaged installs
+
+Packagers can ship a `models.json` next to `plugin.yaml` to replace the model list. It uses the format of Vibe's `VIBE_MODELS` setting: a non-empty JSON list of model objects, each with a non-empty string `alias`. The aliases become the models offered in `/model`, in file order, and the first one is the default; the launcher also passes the list to Vibe as `VIBE_MODELS` unless that is already set. Without the file the plugin offers the models listed above. A file that is not valid JSON or has no usable models stops the plugin from loading rather than falling back silently.
+
+The launcher looks for Vibe's Python in `vibe-python` next to itself first and falls back to the `mistral-vibe` tool installed by `uv`. A packaged install can put an executable there instead of rewriting the launcher, typically a small script that execs its own Vibe interpreter. Do not link a virtualenv's `python` directly: Hermes copies the plugin before loading it, and the copied interpreter no longer finds its `pyvenv.cfg`. Vibe must still be version 2.24.5.
 
 ## Development
 

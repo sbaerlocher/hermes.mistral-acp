@@ -78,15 +78,20 @@ def _pool_home():
     state = current_state()
     scope, secrets = state.scope, state.secrets
     home = hermes_home_key(get_hermes_home())
-    launch = hermes_home_key(get_routing_process_hermes_home())
-    if home != launch or (scope is not None and not scope.is_local):
+    if scope is not None and not scope.is_local:
         return None
     if scope is not None and hermes_home_key(scope.home()) != home:
         return None
     if secrets is not None and secrets.profile_home and hermes_home_key(secrets.profile_home) != home:
         return None
-    # The launch profile's secrets are deliberately unstamped. A complete,
-    # local runtime scope proves identity without allowing unbound reuse.
+    # Unstamped secrets mark the launch profile; any other local profile must
+    # carry secrets stamped with its own home.
+    if home != hermes_home_key(get_routing_process_hermes_home()) and (
+            secrets is None or not secrets.profile_home):
+        return None
+    # Each local profile gets its own workers; the launch profile's secrets are
+    # deliberately unstamped. A complete, local runtime scope proves identity
+    # without allowing unbound reuse.
     if is_multiplex_active() and (scope is None or secrets is None):
         return None
     return home
@@ -125,7 +130,7 @@ def client_class(base, stream_context, live, warm=None):
             def complete(sink):
                 home = _pool_home() if warm is not None else None
                 if warm is not None and home is None:
-                    raise RuntimeError('Mistral Vibe ACP is available only in the local launch profile')
+                    raise RuntimeError('Mistral Vibe ACP is available only in a local profile')
                 if warm is not None:
                     key = (home, stable_command_key(self._acp_command), tuple(self._acp_args),
                            self._acp_cwd, requested)
