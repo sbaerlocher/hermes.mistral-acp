@@ -2,7 +2,7 @@ import unittest
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, Mock
 
-from vibe_session_model import session_model_setter
+from vibe_session_model import child_env, session_model_setter
 
 
 class SessionModelTest(unittest.IsolatedAsyncioTestCase):
@@ -44,3 +44,17 @@ class SessionModelTest(unittest.IsolatedAsyncioTestCase):
         self.config.write.return_value = NS(rejected=False, failures=[])
         with self.assertRaisesRegex(ValueError, "Could not select"):
             await self.setter(self.agent, "model", "session", "next")
+
+
+class ChildEnvTest(unittest.TestCase):
+    def test_child_env_disables_skills_tools_and_metered_key(self):
+        env = {"MISTRAL_API_KEY": "metered", "DEBUG_MODE": "1", "KEEP": "yes"}
+        child_env(env)
+        self.assertNotIn("MISTRAL_API_KEY", env)
+        self.assertNotIn("DEBUG_MODE", env)
+        self.assertEqual(env["VIBE_DISABLED_SKILLS"], '["*"]')
+        self.assertEqual(env["VIBE_DISABLED_TOOLS"], '["*"]')
+        self.assertEqual(env["VIBE_ENABLE_TELEMETRY"], "false")
+        self.assertEqual(env["VIBE_ENABLE_CONNECTORS"], "false")
+        self.assertEqual(env["VIBE_DEFAULT_AGENT"], "ask")
+        self.assertEqual(env["KEEP"], "yes")
