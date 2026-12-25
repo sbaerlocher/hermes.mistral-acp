@@ -1,0 +1,88 @@
+---
+name: Pull Request
+run-name: |
+  Pull Request by @${{ github.actor }}
+
+'on':
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, ready_for_review, reopened]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  # Unit tests against the Hermes source the plugin builds on. Renovate bumps
+  # the ref, so a Hermes release that breaks the plugin turns its PR red.
+  unit:
+    name: Unit Tests
+    uses: sbaerlocher/.github/.github/workflows/ci-python.yml@2026-12-25
+    with:
+      python-version: "3.14"
+      repository: NousResearch/hermes-agent
+      # renovate: datasource=github-tags depName=NousResearch/hermes-agent
+      ref: v1.0.8
+      path: .hermes-agent
+      pythonpath: .hermes-agent
+      test-command: python -m unittest discover -v -p 'test_*.py'
+      concurrency-suffix: unit
+
+  # Contract with the Vibe internals the launcher shim patches, run with the
+  # Python of the Vibe release in SUPPORTED_VERSION (the only source for it).
+  # Skipped tests mean Vibe did not load, so they fail the job.
+  vibe-contract:
+    name: Vibe Contract
+    uses: sbaerlocher/.github/.github/workflows/ci-python.yml@2026-12-25
+    with:
+      python-version: "3.14"
+      setup-command: |
+        version=$(sed -n 's/^SUPPORTED_VERSION = "\(.*\)"$/\1/p' vibe_session_model.py)
+        if [ -z "$version" ]; then
+          echo "::error::SUPPORTED_VERSION not found in vibe_session_model.py"
+          exit 1
+        fi
+        python -m venv .venv
+        .venv/bin/pip install "mistral-vibe==$version"
+      test-command: |
+        status=0
+        .venv/bin/python -m unittest -v test_vibe_contract > contract.log 2>&1 || status=$?
+        cat contract.log
+        if [ "$status" -ne 0 ]; then
+          exit "$status"
+        fi
+        if grep -q 'skipped=' contract.log; then
+          echo "::error::Vibe contract tests were skipped: Vibe did not load"
+          exit 1
+        fi
+      concurrency-suffix: vibe
+
+  # Single required check: runs the secret scan itself and fails when a job in
+  # `needs` failed or was cancelled. Every job except the Claude review belongs
+  # in `needs`. `always()` on the steps too, or a cancelled run reports green.
+  all-checks:
+    name: All Checks Passed
+    if: always()
+    needs:
+      - unit
+      - vibe-contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Secret scan
+        if: always()
+        uses: sbaerlocher/.github/.github/actions/secret-scan@2026-12-25
+
+      - name: Evaluate needs
+        if: always()
+        uses: sbaerlocher/.github/.github/actions/needs-gate@2026-12-25
+        with:
+          needs: ${{ toJSON(needs) }}
